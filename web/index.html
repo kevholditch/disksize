@@ -1,0 +1,335 @@
+<!doctype html>
+<html lang="en-GB">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Disk Size</title>
+<link rel="icon" href="data:,">
+<style>
+:root{
+  color-scheme:light;
+  --plane:#f1f3f5; --surface:#fff; --sunk:#e6e9ed; --line:#dde1e6;
+  --ink:#191919; --ink2:#5c6066; --accent:#1b64be; --accent-ink:#fff;
+  --games:#257de0; --apps:#f47230; --files:#00b894; --dev:#f2a600; --appdata:#ee7fac; --other:#008a17; --windows:#6a4ce2;
+  --unknown:#b3b8bf;
+}
+@media (prefers-color-scheme:dark){:root{
+  color-scheme:dark;
+  --plane:#101112; --surface:#191919; --sunk:#2b2d30; --line:#303236;
+  --ink:#efefef; --ink2:#a3a7ac; --accent:#6aabf1; --accent-ink:#101112;
+  --games:#338ced; --apps:#e76624; --files:#00a888; --dev:#d28e05; --appdata:#e24d8b; --other:#0aac23; --windows:#9887ef;
+  --unknown:#5d6168;
+}}
+*{box-sizing:border-box}
+body{margin:0;background:var(--plane);color:var(--ink);font:14px/1.45 "Segoe UI Variable Text","Segoe UI",system-ui,sans-serif}
+button,input,select{font:inherit;color:inherit}
+button{cursor:pointer}
+:focus-visible{outline:2px solid var(--accent);outline-offset:2px}
+.wrap{max-width:1180px;margin:0 auto;padding:20px 28px 60px}
+header{display:flex;align-items:center;gap:12px;min-height:36px}
+header h1{font-size:15px;font-weight:600;margin:0}
+#status{color:var(--ink2);flex:1}
+.btn{background:var(--surface);border:1px solid var(--line);border-radius:6px;padding:6px 12px}
+.btn:hover{border-color:var(--ink2)}
+.btn:disabled{opacity:.5;cursor:default}
+.link{background:none;border:0;padding:0;color:var(--accent);text-align:left}
+.link:hover{text-decoration:underline}
+#progress{height:2px;margin:10px 0 18px;background:transparent;border-radius:1px;overflow:hidden}
+#progress i{display:block;height:100%;width:0;background:var(--accent);transition:width .25s}
+#progress.idle i{opacity:0}
+#error{background:var(--surface);border:1px solid #dc3c3d;border-radius:8px;padding:10px 14px;margin-bottom:16px}
+
+.drives{display:grid;gap:26px;margin-bottom:22px}
+.dhead{display:flex;align-items:baseline;gap:12px;flex-wrap:wrap;margin-bottom:8px}
+.dname{font-size:18px;font-weight:600}
+.dused{color:var(--ink2)}
+.dfree{margin-left:auto;font-size:26px;font-weight:600;letter-spacing:-.01em}
+.dfree small{font-size:14px;font-weight:400;color:var(--ink2);letter-spacing:0}
+.bar{display:flex;gap:2px;height:28px;background:var(--sunk);border-radius:4px;overflow:hidden}
+.bar button{border:0;padding:0;border-radius:4px;min-width:2px;transition:opacity .15s}
+.bar.dim button:not(.on){opacity:.25}
+
+.legend{display:flex;flex-wrap:wrap;gap:8px;margin-bottom:28px}
+.chip{display:flex;align-items:center;gap:8px;background:var(--surface);border:1px solid var(--line);border-radius:6px;padding:6px 11px}
+.chip:hover{border-color:var(--ink2)}
+.chip[aria-pressed=true]{border-color:var(--ink);box-shadow:inset 0 0 0 1px var(--ink)}
+.chip b{font-weight:600;font-variant-numeric:tabular-nums}
+.dot{width:10px;height:10px;border-radius:3px;flex:none}
+.chip.static{cursor:default;background:none}.chip.static:hover{border-color:var(--line)}
+
+.cols{display:grid;grid-template-columns:minmax(0,1fr) 320px;gap:32px;align-items:start}
+h2{font-size:18px;font-weight:600;margin:0}
+.lhead{display:flex;align-items:center;gap:10px;margin-bottom:8px;flex-wrap:wrap}
+.lhead h2{flex:1}
+.lhead input,.lhead select{background:var(--surface);border:1px solid var(--line);border-radius:6px;padding:6px 10px}
+.lhead input{width:170px}
+.list{background:var(--surface);border:1px solid var(--line);border-radius:8px;overflow:hidden}
+.row{border-top:1px solid var(--line)}
+.row:first-child{border-top:0}
+.rmain{display:grid;grid-template-columns:16px minmax(0,1fr) 34% 84px;gap:12px;align-items:center;width:100%;background:none;border:0;padding:9px 14px;text-align:left}
+.rmain:hover{background:color-mix(in srgb,var(--sunk) 45%,transparent)}
+.rmain:focus-visible{outline-offset:-2px}
+.caret{display:block;width:11px;text-align:center;color:var(--ink2);transition:transform .15s;font-size:11px;line-height:1}
+.open>.rmain .caret{transform:rotate(90deg)}
+.nm{overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.sub{color:var(--ink2);font-size:12px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.mbar{height:8px}
+.mbar i{display:block;height:100%;border-radius:0 4px 4px 0;min-width:2px}
+.sz{text-align:right;white-space:nowrap;font-variant-numeric:tabular-nums;font-weight:600}
+.detail{padding:4px 14px 14px 42px}
+.detail p{margin:0 0 8px;color:var(--ink2);max-width:62ch}
+.path{font-family:"Cascadia Mono",Consolas,monospace;font-size:12px;overflow-wrap:anywhere;user-select:text}
+.kids{margin:10px 0 0;padding:0;list-style:none}
+.kids .kids{margin:0 0 0 18px}
+.kid{display:grid;grid-template-columns:14px minmax(0,1fr) 84px;gap:8px;width:100%;background:none;border:0;padding:4px 0;text-align:left;align-items:center}
+button.kid:hover .nm{text-decoration:underline}
+.kid .sz{font-weight:400}
+.kid[aria-expanded=true] .caret{transform:rotate(90deg)}
+.more{display:block;width:100%;border:0;border-top:1px solid var(--line);background:none;padding:10px;color:var(--accent)}
+.empty{padding:26px 14px;color:var(--ink2);text-align:center}
+aside{display:grid;grid-template-columns:minmax(0,1fr);gap:28px}
+aside h2{margin-bottom:4px}
+aside p{margin:0 0 10px;color:var(--ink2)}
+.side{list-style:none;margin:0;padding:0}
+.side li{border-top:1px solid var(--line);padding:9px 0}
+.side .top{display:flex;gap:10px;justify-content:space-between}
+.side .top>:first-child{min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.side .t{color:var(--ink2);font-size:12.5px}
+#tip{position:fixed;pointer-events:none;background:var(--ink);color:var(--plane);border-radius:6px;padding:6px 10px;font-size:13px;z-index:9;max-width:300px}
+[hidden]{display:none!important}
+@media (max-width:900px){.cols{grid-template-columns:1fr}.wrap{padding:16px}}
+@media (max-width:560px){.rmain{grid-template-columns:16px minmax(0,1fr) 84px}.mbar{display:none}}
+@media (prefers-reduced-motion:reduce){*{transition:none!important}}
+@media (forced-colors:active){.dot,.bar button,.mbar i{forced-color-adjust:none}}
+</style>
+</head>
+<body>
+<div class="wrap">
+  <header>
+    <h1>Disk Size</h1>
+    <span id="status" role="status">Starting…</span>
+    <button class="btn" id="admin" hidden title="Lets Disk Size measure folders Windows protects, such as Microsoft Store apps">Run as administrator</button>
+    <button class="btn" id="rescan">Scan again</button>
+  </header>
+  <div id="progress"><i></i></div>
+  <div id="error" role="alert" hidden></div>
+  <section class="drives" id="drives" aria-label="Drives"></section>
+  <div class="legend" id="legend" role="group" aria-label="Filter by category"></div>
+  <div class="cols">
+    <main>
+      <div class="lhead">
+        <h2 id="ltitle">Biggest first</h2>
+        <select id="drive" aria-label="Drive" hidden></select>
+        <input id="q" type="search" placeholder="Search" aria-label="Search by name or path">
+      </div>
+      <div class="list" id="list"></div>
+    </main>
+    <aside>
+      <section id="wins" hidden>
+        <h2>Quick wins</h2>
+        <p id="winsum"></p>
+        <ul class="side" id="winlist"></ul>
+      </section>
+      <section id="rest" hidden>
+        <h2>Not looked at yet</h2>
+        <p>These folders aren't usual places for games or apps, so they were skipped.</p>
+        <button class="btn" id="measureall">Measure them all</button>
+        <ul class="side" id="restlist" style="margin-top:12px"></ul>
+      </section>
+    </aside>
+  </div>
+</div>
+<div id="tip" hidden></div>
+<script>
+'use strict';
+const $ = id => document.getElementById(id);
+const CATS = [['games','Games'],['apps','Apps'],['files','Your files'],['dev','Developer'],['appdata','App data'],['other','Other folders'],['windows','Windows']];
+const CAT = Object.fromEntries(CATS);
+const token = location.hash.slice(1);
+const PAGE = 25;
+let S = null, cat = null, drv = '', q = '', shown = PAGE, openId = null;
+const kidsCache = new Map(), openKids = new Set();
+
+function size(b){
+  if (b < 1024) return b + ' B';
+  const u = ['KB','MB','GB','TB']; let i = -1;
+  do { b /= 1024; i++; } while (b >= 1000 && i < 3);
+  return (b >= 100 ? b.toFixed(0) : b >= 10 ? b.toFixed(1) : b.toFixed(2)) + ' ' + u[i];
+}
+function el(tag, props, ...kids){
+  const e = document.createElement(tag);
+  for (const [k,v] of Object.entries(props || {})) {
+    if (v == null || v === false) continue;
+    if (k === 'on') for (const [n,f] of Object.entries(v)) e.addEventListener(n, f);
+    else if (k === 'style') Object.assign(e.style, v);
+    else if (k in e && k !== 'role') e[k] = v; else e.setAttribute(k, v);
+  }
+  e.append(...kids.filter(k => k != null && k !== false));
+  return e;
+}
+const api = (p, params) => '/api/' + p + '?' + new URLSearchParams({t: token, ...params});
+async function post(p, body){
+  try {
+    const r = await fetch(api(p), {method:'POST', body: JSON.stringify(body ?? null)});
+    if (!r.ok) throw new Error(await r.text());
+    showError(''); return true;
+  } catch (e) { showError(e.message); return false; }
+}
+function showError(m){ $('error').textContent = m; $('error').hidden = !m; }
+
+function tipOn(e, text){ const t = $('tip'); t.textContent = text; t.hidden = false;
+  const r = t.getBoundingClientRect(), b = e.currentTarget.getBoundingClientRect();
+  const x = e.clientX || b.left + b.width/2;
+  t.style.left = Math.max(8, Math.min(innerWidth - r.width - 8, x - r.width/2)) + 'px';
+  t.style.top = (b.top - r.height - 8) + 'px'; }
+const tipOff = () => { $('tip').hidden = true; };
+
+function setCat(c){ cat = cat === c ? null : c; shown = PAGE; openId = null; render(); }
+
+function driveParts(d){
+  const used = d.total - d.free, by = {};
+  for (const i of S.items) if (i.drive === d.root && i.state === 'done') by[i.cat] = (by[i.cat] || 0) + i.size;
+  const found = Object.values(by).reduce((a,b) => a+b, 0);
+  return {used, by, found, unknown: Math.max(0, used - found)};
+}
+
+function renderDrives(){
+  const focus = document.activeElement?.dataset?.k;
+  const unknownTotal = [];
+  $('drives').replaceChildren(...S.drives.map(d => {
+    const p = driveParts(d), scale = Math.max(d.total, p.found);
+    unknownTotal.push(p.unknown);
+    const seg = (k, name, v) => v > 0 && el('button', {
+      className: cat === k ? 'on' : '', 'data-k': d.root + k, style: {width: v/scale*100 + '%', background: `var(--${k})`},
+      'aria-label': `${name}: ${size(v)}, ${(v/d.total*100).toFixed(0)}% of the drive`,
+      on: { click: () => k !== 'unknown' && setCat(k), mouseleave: tipOff, blur: tipOff,
+        mousemove: e => tipOn(e, `${name}: ${size(v)} (${(v/d.total*100).toFixed(1)}%)`),
+        focus: e => e.currentTarget.matches(':focus-visible') && tipOn(e, `${name}: ${size(v)} (${(v/d.total*100).toFixed(1)}%)`) }});
+    return el('div', {},
+      el('div', {className:'dhead'},
+        el('span', {className:'dname'}, d.root.replace(/\\$/, '') + (d.label ? ' ' + d.label : '')),
+        el('span', {className:'dused'}, `${size(p.used)} used of ${size(d.total)}`),
+        el('span', {className:'dfree'}, size(d.free) + ' ', el('small', {}, 'free'))),
+      el('div', {className: 'bar' + (cat ? ' dim' : '')},
+        ...CATS.map(([k,n]) => seg(k, n, p.by[k] || 0)),
+        seg('unknown', S.scanning ? 'Still counting' : 'Not accounted for', p.unknown)));
+  }));
+  if (focus) [...document.querySelectorAll('[data-k]')].find(e => e.dataset.k === focus)?.focus({preventScroll:true});
+
+  const tot = {};
+  for (const i of S.items) if (i.state === 'done') tot[i.cat] = (tot[i.cat] || 0) + i.size;
+  const unk = unknownTotal.reduce((a,b) => a+b, 0);
+  $('legend').replaceChildren(...CATS.filter(([k]) => tot[k] || cat === k).map(([k,n]) =>
+    el('button', {className:'chip', 'aria-pressed': String(cat === k), 'data-k': 'chip'+k, on:{click: () => setCat(k)}},
+      el('span', {className:'dot', style:{background:`var(--${k})`}}), n, el('b', {}, size(tot[k] || 0)))),
+    unk > 0 && el('span', {className:'chip static', title: 'Folders not looked at, Windows\' component store, restore points, protected folders and file system overhead'},
+      el('span', {className:'dot', style:{background:'var(--unknown)'}}), S.scanning ? 'Still counting' : 'Not accounted for', el('b', {}, size(unk))) || '');
+  if (focus) [...document.querySelectorAll('[data-k]')].find(e => e.dataset.k === focus)?.focus({preventScroll:true});
+}
+
+const day = t => new Date(t*1000).toLocaleDateString('en-GB', {month:'short', year:'numeric'});
+function subline(i){
+  const bits = [];
+  if (i.source) bits.push(i.source);
+  if (!cat) bits.push(CAT[i.cat]);
+  if (i.lastPlayed) bits.push('last played ' + day(i.lastPlayed));
+  if (S.drives.length > 1) bits.push(i.drive.replace(/\\$/, ''));
+  return bits.join(' · ');
+}
+
+function kidsList(path){
+  const c = kidsCache.get(path);
+  if (!c) {
+    kidsCache.set(path, {loading:true});
+    fetch(api('breakdown', {path})).then(async r => {
+      if (!r.ok) throw new Error(r.status === 400 ? 'Windows wouldn\'t let Disk Size read this folder.' : await r.text());
+      return r.json();
+    }).then(b => kidsCache.set(path, b), e => kidsCache.set(path, {error: e.message})).then(renderList);
+  }
+  const b = kidsCache.get(path);
+  if (b.loading) return el('p', {}, 'Measuring what\'s inside…');
+  if (b.error) return el('p', {}, b.error);
+  if (!b.children.length) return el('p', {}, 'Nothing else in here.');
+  return el('ul', {className:'kids'}, ...b.children.map(k => {
+    const open = openKids.has(k.path);
+    const body = [el('span', {className:'caret'}, k.isDir ? '▶' : ''), el('span', {className:'nm', title:k.name}, k.name), el('span', {className:'sz'}, size(k.size))];
+    return el('li', {},
+      k.isDir ? el('button', {className:'kid', 'aria-expanded':String(open), 'data-r':k.path, on:{click: () => { open ? openKids.delete(k.path) : openKids.add(k.path); renderList(); }}}, ...body)
+              : el('div', {className:'kid'}, ...body),
+      open && k.isDir && kidsList(k.path));
+  }), b.restCount > 0 && el('li', {className:'kid'}, el('span'), el('span', {className:'sub'}, `${b.restCount.toLocaleString('en-GB')} smaller items`), el('span', {className:'sz'}, size(b.restSize))));
+}
+
+function renderList(){
+  const focus = document.activeElement?.dataset?.r;
+  const rows = S.items.filter(i => i.state === 'done' && (i.size > 0 || i.denied) && (!cat || i.cat === cat) && (!drv || i.drive === drv) &&
+    (!q || (i.name + ' ' + i.path + ' ' + (i.source || '')).toLowerCase().includes(q))).sort((a,b) => b.size - a.size || a.id - b.id);
+  const max = rows[0]?.size || 1, vis = rows.slice(0, shown), rest = rows.slice(shown);
+  $('ltitle').textContent = cat ? CAT[cat] + ', biggest first' : 'Biggest first';
+  const out = vis.map(i => {
+    const open = openId === i.id;
+    return el('div', {className:'row' + (open ? ' open' : '')},
+      el('button', {className:'rmain', 'aria-expanded':String(open), 'data-r':'i'+i.id, on:{click: () => { openId = open ? null : i.id; renderList(); }}},
+        el('span', {className:'caret'}, '▶'),
+        el('span', {style:{minWidth:0}}, el('div', {className:'nm'}, i.name), el('div', {className:'sub'}, subline(i))),
+        el('span', {className:'mbar'}, el('i', {style:{width: i.size/max*100 + '%', background:`var(--${i.cat})`}})),
+        el('span', {className:'sz'}, size(i.size))),
+      open && el('div', {className:'detail'},
+        i.tip && el('p', {}, i.tip),
+        i.denied > 0 && el('p', {}, `${i.denied.toLocaleString('en-GB')} folder${i.denied === 1 ? '' : 's'} in here couldn't be read, so the real size may be larger.` + (S.elevated ? '' : ' Running as administrator may help.')),
+        el('p', {className:'path'}, i.path),
+        el('button', {className:'btn', 'data-r':'x'+i.id, on:{click: () => post('open', i.path)}}, 'Show in Explorer'),
+        !i.isFile && kidsList(i.path)));
+  });
+  if (rest.length) out.push(el('button', {className:'more', on:{click: () => { shown += 50; renderList(); }}},
+    `Show more (${rest.length.toLocaleString('en-GB')} smaller, ${size(rest.reduce((a,i) => a + i.size, 0))} in total)`));
+  if (!out.length) out.push(el('div', {className:'empty'}, S.scanning ? 'Measuring…' : q || cat || drv ? 'Nothing matches that filter.' : 'Nothing found.'));
+  $('list').replaceChildren(...out);
+  if (focus) [...document.querySelectorAll('[data-r]')].find(e => e.dataset.r === focus)?.focus({preventScroll:true});
+}
+
+function renderSide(){
+  const wins = S.items.filter(i => i.safe && i.state === 'done' && i.size >= 100*1048576).sort((a,b) => b.size - a.size);
+  $('wins').hidden = !wins.length;
+  $('winsum').textContent = `About ${size(wins.reduce((a,i) => a + i.size, 0))} of caches and leftovers. Disk Size never deletes anything itself.`;
+  $('winlist').replaceChildren(...wins.slice(0, 8).map(i => el('li', {},
+    el('div', {className:'top'}, el('button', {className:'link', title:i.path, on:{click: () => post('open', i.path)}}, i.name + (S.drives.length > 1 ? ` (${i.drive.replace(/\\$/, '')})` : '')), el('span', {className:'sz'}, size(i.size))),
+    el('div', {className:'t'}, i.tip))));
+  const idle = S.items.filter(i => i.cat === 'other' && !i.isFile && i.state !== 'done');
+  $('rest').hidden = !idle.length;
+  $('measureall').disabled = !idle.some(i => i.state === 'idle');
+  $('restlist').replaceChildren(...idle.map(i => el('li', {className:'top'},
+    el('span', {title:i.path}, i.path),
+    i.state === 'idle' ? el('button', {className:'link', on:{click: () => post('measure', [i.id])}}, 'Measure') : el('span', {className:'t'}, 'Measuring…'))));
+}
+
+function render(){
+  if (!S) return;
+  const want = S.items.filter(i => i.state !== 'idle'), done = want.filter(i => i.state === 'done').length;
+  const now = S.items.filter(i => i.state === 'scanning').at(-1);
+  $('status').textContent = S.scanning ? `Measuring ${now ? now.name : '…'} (${done} of ${want.length})` :
+    `Measured ${done.toLocaleString('en-GB')} places in ${(S.elapsedMs/1000).toFixed(S.elapsedMs < 10000 ? 1 : 0)} seconds`;
+  $('progress').className = S.scanning ? '' : 'idle';
+  $('progress').firstElementChild.style.width = (want.length ? done/want.length*100 : 0) + '%';
+  $('rescan').disabled = S.scanning;
+  $('admin').hidden = S.elevated;
+  const sel = $('drive'); sel.hidden = S.drives.length < 2;
+  if (sel.options.length !== S.drives.length + 1) sel.replaceChildren(el('option', {value:''}, 'All drives'), ...S.drives.map(d => el('option', {value:d.root}, d.root)));
+  sel.value = drv;
+  renderDrives(); renderList(); renderSide();
+}
+
+$('q').addEventListener('input', e => { q = e.target.value.trim().toLowerCase(); shown = PAGE; S && renderList(); });
+$('drive').addEventListener('change', e => { drv = e.target.value; shown = PAGE; S && renderList(); });
+$('rescan').addEventListener('click', () => { kidsCache.clear(); openKids.clear(); openId = null; post('rescan'); });
+$('measureall').addEventListener('click', () => post('measure', S.items.filter(i => i.state === 'idle').map(i => i.id)));
+$('admin').addEventListener('click', async () => { if (await post('elevate')) window.close(); });
+
+const es = new EventSource(api('events'));
+let pending = false;
+es.onmessage = e => { S = JSON.parse(e.data); if (!pending) { pending = true; requestAnimationFrame(() => { pending = false; render(); }); } };
+es.onerror = () => { $('status').textContent = 'Disk Size has stopped. Close this window and start it again.'; };
+es.onopen = () => showError('');
+</script>
+</body>
+</html>
