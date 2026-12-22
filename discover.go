@@ -312,7 +312,7 @@ func (f *finder) installedApps() {
 	}
 	for _, pf := range append(append([]string{}, f.m.ProgramFiles...), filepath.Join(f.m.Local, "Programs")) {
 		for _, d := range subdirs(pf) {
-			t := target{Name: d, Path: filepath.Join(pf, d), Cat: catApps}
+			t := target{Name: d, Path: filepath.Join(pf, d), Cat: catApps, Source: filepath.Base(pf)}
 			switch strings.ToLower(d) {
 			case "windowsapps":
 				t.Name, t.Tip = "Microsoft Store apps", "Protected by Windows, so this is only complete when run as administrator."

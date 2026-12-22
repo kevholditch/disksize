@@ -25,7 +25,9 @@ Other top-level folders are listed but only measured when you ask. Click any row
 
 - It's read-only. It never deletes or changes your files.
 - Nothing leaves your PC. The window is a local page served on 127.0.0.1, behind a key generated for each run.
-- Each file is counted once. A game inside a folder is taken off that folder's total.
+- No folder is counted twice. A game inside a folder is taken off that folder's total.
+- Totals can come out a few per cent high, because some installers and Windows itself store one file under several names (hard links), and each name is counted.
+- The first scan after a restart is the slowest, as Windows has to read the folder listings from disk.
 - Files that OneDrive keeps online only count as zero, and compressed files count at their compressed size.
 - "Not accounted for" is the gap between what Windows says is used and what was measured. It covers folders that weren't looked at, protected folders, restore points and the WinSxS component store. Running as administrator narrows it.
 
