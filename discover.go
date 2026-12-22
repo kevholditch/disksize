@@ -53,8 +53,12 @@ type target struct {
 	Safe                    bool   // a cache or leftovers: normally fine to clear
 	LastPlayed              int64
 	IsFile                  bool
-	Size                    int64 // for files, known up front
-	OnDemand                bool  // only measured if asked
+	Size                    int64  // for files, known up front
+	OnDemand                bool   // only measured if asked
+	AppID                   string // Steam app, if Steam has it installed
+	EpicManaged             bool   // the Epic launcher has it installed
+	Leftover                bool   // no launcher claims it
+	Removal                 removal
 }
 
 type finder struct {
@@ -73,6 +77,9 @@ func discover(m *machine) ([]target, claims) {
 	f.home()
 	f.windows()
 	f.driveRoots()
+	for i := range f.targets {
+		f.targets[i].Removal = howToRemove(m, f.claimed, f.targets[i])
+	}
 	return f.targets, f.claimed
 }
 
@@ -140,13 +147,13 @@ func (f *finder) games() {
 		for _, a := range steamApps(lib) {
 			names[a.ID] = a.Name
 			f.add(target{Name: a.Name, Path: filepath.Join(lib, "steamapps", "common", a.Dir),
-				Cat: catGames, Source: "Steam", LastPlayed: a.LastPlayed})
+				Cat: catGames, Source: "Steam", LastPlayed: a.LastPlayed, AppID: digits(a.ID)})
 		}
 	}
 	for _, lib := range libs {
 		apps := filepath.Join(lib, "steamapps")
 		for _, d := range subdirs(filepath.Join(apps, "common")) {
-			f.add(target{Name: d, Path: filepath.Join(apps, "common", d), Cat: catGames, Source: "Steam",
+			f.add(target{Name: d, Path: filepath.Join(apps, "common", d), Cat: catGames, Source: "Steam", Leftover: true,
 				Tip: "Steam doesn't list this as installed, so it may be left over from an uninstalled game."})
 		}
 		for _, id := range subdirs(filepath.Join(apps, "workshop", "content")) {
@@ -157,7 +164,7 @@ func (f *finder) games() {
 			add(n+" (Workshop content)", filepath.Join(apps, "workshop", "content", id), "Steam")
 		}
 		f.add(target{Name: "Steam shader cache", Path: filepath.Join(apps, "shadercache"), Cat: catGames,
-			Source: "Steam", Safe: true, Tip: "Rebuilt automatically. Clear it from Steam's Downloads settings."})
+			Source: "Steam", Safe: true, Tip: "Rebuilt automatically. Best cleared with Steam closed."})
 		f.add(target{Name: "Steam downloads in progress", Path: filepath.Join(apps, "downloading"),
 			Cat: catGames, Source: "Steam"})
 		if key(lib) != key(f.m.Steam) {
@@ -170,7 +177,8 @@ func (f *finder) games() {
 	for _, p := range manifests {
 		var it struct{ DisplayName, InstallLocation string }
 		if b, err := os.ReadFile(p); err == nil && json.Unmarshal(b, &it) == nil {
-			add(it.DisplayName, filepath.FromSlash(it.InstallLocation), "Epic")
+			f.add(target{Name: it.DisplayName, Path: filepath.FromSlash(it.InstallLocation), Cat: catGames,
+				Source: "Epic", EpicManaged: true})
 		}
 	}
 	for _, g := range f.m.Games {
@@ -202,13 +210,24 @@ func (f *finder) games() {
 			shelves = append(shelves, shelf{filepath.Join(d.Root, s.dir), s.source})
 		}
 	}
+	epicOwn := map[string]bool{"launcher": true, "directxredist": true, "epic online services": true}
 	for _, s := range shelves {
 		for _, d := range subdirs(s.dir) {
-			add(d, filepath.Join(s.dir, d), s.source)
+			// Epic and unbranded folders that nothing above recognised have no uninstaller.
+			f.add(target{Name: d, Path: filepath.Join(s.dir, d), Cat: catGames, Source: s.source,
+				Leftover: s.source == "" || s.source == "Epic" && !epicOwn[strings.ToLower(d)]})
 		}
 	}
 	add("Roblox", filepath.Join(f.m.Local, "Roblox"), "Roblox")
 	add("Minecraft", filepath.Join(f.m.Roaming, ".minecraft"), "Minecraft")
+}
+
+// digits guards against odd manifests, as the ID ends up in a steam:// link.
+func digits(s string) string {
+	if strings.Trim(s, "0123456789") != "" {
+		return ""
+	}
+	return s
 }
 
 func gamePublisher(p string) bool {
@@ -250,7 +269,7 @@ func (f *finder) userFolders() {
 	}
 	for _, d := range f.m.Drives {
 		f.add(target{Name: "Recycle Bin", Path: filepath.Join(d.Root, "$Recycle.Bin"), Cat: catFiles, Safe: true,
-			Tip: "Deleted files still taking up space. Empty the bin to get it back."})
+			Tip: "Deleted files still taking up space. Empty the bin to get the space back."})
 	}
 }
 
@@ -294,7 +313,7 @@ func (f *finder) devAndCaches() {
 		}
 	}
 	f.add(target{Name: "Your temp files", Path: filepath.Join(l, "Temp"), Cat: catData, Safe: true,
-		Tip: "Settings > System > Storage > Temporary files clears this safely."})
+		Tip: "Files changed in the last day are kept, as something may be using them."})
 	f.add(target{Name: "Graphics shader cache (DirectX)", Path: filepath.Join(l, "D3DSCache"), Cat: catData, Safe: true,
 		Tip: "Rebuilt automatically. Games may stutter briefly the first time."})
 	f.add(target{Name: "Graphics shader cache (NVIDIA)", Path: filepath.Join(l, "NVIDIA", "DXCache"), Cat: catData, Safe: true,
@@ -379,14 +398,14 @@ func (f *finder) windows() {
 	}
 	for _, t := range []target{
 		{Name: "Windows Update downloads", Path: filepath.Join(w, "SoftwareDistribution", "Download"), Safe: true,
-			Tip: "Use Disk Clean-up > Windows Update Clean-up rather than deleting by hand."},
+			Tip: "Clear it from Settings > System > Storage rather than by hand."},
 		{Name: "Windows temp files", Path: filepath.Join(w, "Temp"), Safe: true,
-			Tip: "Settings > System > Storage > Temporary files clears this safely."},
+			Tip: "Files changed in the last day are kept, as something may be using them."},
 		{Name: "Windows Installer cache", Path: filepath.Join(w, "Installer"),
 			Tip: "Needed to repair or uninstall programs. Don't delete it."},
 		{Name: "Memory dumps", Path: filepath.Join(w, "LiveKernelReports"), Safe: true, Tip: "Only useful for diagnosing blue screens."},
 		{Name: "Previous Windows version", Path: filepath.Join(filepath.Dir(w), "Windows.old"), Safe: true,
-			Tip: "Lets you roll back an upgrade. Remove it with Disk Clean-up once you're happy."},
+			Tip: "Lets you roll back an upgrade. Remove it from Settings > System > Storage once you're happy."},
 		{Name: "Windows", Path: w,
 			Tip: "Leaves out the WinSxS component store, which is mostly second links to files already counted here."},
 	} {

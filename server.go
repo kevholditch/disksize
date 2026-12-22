@@ -84,6 +84,24 @@ func (s *server) handler() http.Handler {
 		}
 		reply(w, s.reveal(p))
 	})
+	api.HandleFunc("POST /api/remove", func(w http.ResponseWriter, r *http.Request) {
+		var q struct {
+			ID        int
+			Path      string
+			Permanent bool
+		}
+		if err := json.NewDecoder(r.Body).Decode(&q); err != nil {
+			http.Error(w, err.Error(), http.StatusBadRequest)
+			return
+		}
+		out, err := s.scan.remove(q.ID, q.Path, q.Permanent)
+		if err != nil {
+			http.Error(w, err.Error(), http.StatusConflict)
+			return
+		}
+		w.Header().Set("Content-Type", "application/json")
+		json.NewEncoder(w).Encode(out)
+	})
 	api.HandleFunc("POST /api/elevate", func(w http.ResponseWriter, r *http.Request) {
 		err := relaunchElevated()
 		reply(w, err)
@@ -186,7 +204,7 @@ func (s *server) watchViewers(startup, grace time.Duration) {
 		if opened {
 			limit = grace
 		}
-		gone := s.viewers == 0 && time.Since(s.lastSeen) > limit
+		gone := s.viewers == 0 && time.Since(s.lastSeen) > limit && !s.scan.busy() // finish removals first
 		s.mu.Unlock()
 		if gone {
 			s.stop()

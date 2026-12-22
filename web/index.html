@@ -9,14 +9,14 @@
 :root{
   color-scheme:light;
   --plane:#f1f3f5; --surface:#fff; --sunk:#e6e9ed; --line:#dde1e6;
-  --ink:#191919; --ink2:#5c6066; --accent:#1b64be; --accent-ink:#fff;
+  --ink:#191919; --ink2:#5c6066; --accent:#1b64be; --danger:#c42f30;
   --games:#257de0; --apps:#f47230; --files:#00b894; --dev:#f2a600; --appdata:#ee7fac; --other:#008a17; --windows:#6a4ce2;
   --unknown:#b3b8bf;
 }
 @media (prefers-color-scheme:dark){:root{
   color-scheme:dark;
   --plane:#101112; --surface:#191919; --sunk:#2b2d30; --line:#303236;
-  --ink:#efefef; --ink2:#a3a7ac; --accent:#6aabf1; --accent-ink:#101112;
+  --ink:#efefef; --ink2:#a3a7ac; --accent:#6aabf1; --danger:#dc3c3d;
   --games:#338ced; --apps:#e76624; --files:#00a888; --dev:#d28e05; --appdata:#e24d8b; --other:#0aac23; --windows:#9887ef;
   --unknown:#5d6168;
 }}
@@ -66,11 +66,12 @@ h2{font-size:18px;font-weight:600;margin:0}
 .list{background:var(--surface);border:1px solid var(--line);border-radius:8px;overflow:hidden}
 .row{border-top:1px solid var(--line)}
 .row:first-child{border-top:0}
-.rmain{display:grid;grid-template-columns:16px minmax(0,1fr) 34% 84px;gap:12px;align-items:center;width:100%;background:none;border:0;padding:9px 14px;text-align:left}
-.rmain:hover{background:color-mix(in srgb,var(--sunk) 45%,transparent)}
+.rhead{display:grid;grid-template-columns:minmax(0,1fr) 92px;align-items:center}
+.rhead:hover{background:color-mix(in srgb,var(--sunk) 45%,transparent)}
+.rmain{display:grid;grid-template-columns:16px minmax(0,1fr) 30% 76px;gap:12px;align-items:center;width:100%;background:none;border:0;padding:9px 14px;text-align:left}
 .rmain:focus-visible{outline-offset:-2px}
 .caret{display:block;width:11px;text-align:center;color:var(--ink2);transition:transform .15s;font-size:11px;line-height:1}
-.open>.rmain .caret{transform:rotate(90deg)}
+.open .rmain .caret{transform:rotate(90deg)}
 .nm{overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
 .sub{color:var(--ink2);font-size:12px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
 .mbar{height:8px}
@@ -96,9 +97,26 @@ aside p{margin:0 0 10px;color:var(--ink2)}
 .side .top>:first-child{min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
 .side .t{color:var(--ink2);font-size:12.5px}
 #tip{position:fixed;pointer-events:none;background:var(--ink);color:var(--plane);border-radius:6px;padding:6px 10px;font-size:13px;z-index:9;max-width:300px}
+.rm{justify-self:end;margin-right:12px;background:none;border:1px solid var(--line);border-radius:6px;padding:3px 9px;font-size:12.5px;color:var(--ink2);white-space:nowrap}
+.rm:hover,.rm:focus-visible{color:var(--danger);border-color:var(--danger)}
+.rm:disabled{opacity:.5;pointer-events:none}
+.side .rm{margin:7px 0 0}
+.busy{justify-self:end;margin-right:14px;color:var(--ink2);font-size:12px}
+#note{display:flex;gap:12px;align-items:center;background:var(--surface);border:1px solid var(--line);border-radius:8px;padding:10px 14px;margin-bottom:16px}
+#note span{flex:1}
+dialog{border:1px solid var(--line);border-radius:10px;background:var(--surface);color:var(--ink);padding:22px 24px;width:min(460px,calc(100vw - 32px));box-shadow:0 16px 48px rgb(0 0 0/.28)}
+dialog::backdrop{background:rgb(0 0 0/.45)}
+dialog h2{margin-bottom:10px;overflow-wrap:anywhere}
+dialog p{margin:0 0 10px;color:var(--ink2)}
+dialog .path{background:var(--plane);border-radius:6px;padding:8px 10px;color:var(--ink)}
+dialog label{display:flex;gap:8px;align-items:center;margin:14px 0 0}
+dialog input{accent-color:var(--danger);width:16px;height:16px;margin:0}
+.acts{display:flex;justify-content:flex-end;gap:8px;margin-top:20px}
+.btn.danger{background:var(--danger);border-color:var(--danger);color:#fff}
+.btn.danger:hover{filter:brightness(1.08)}
 [hidden]{display:none!important}
 @media (max-width:900px){.cols{grid-template-columns:1fr}.wrap{padding:16px}}
-@media (max-width:560px){.rmain{grid-template-columns:16px minmax(0,1fr) 84px}.mbar{display:none}}
+@media (max-width:560px){.rmain{grid-template-columns:16px minmax(0,1fr) 76px}.mbar{display:none}}
 @media (prefers-reduced-motion:reduce){*{transition:none!important}}
 @media (forced-colors:active){.dot,.bar button,.mbar i{forced-color-adjust:none}}
 </style>
@@ -113,6 +131,7 @@ aside p{margin:0 0 10px;color:var(--ink2)}
   </header>
   <div id="progress"><i></i></div>
   <div id="error" role="alert" hidden></div>
+  <div id="note" role="status" hidden><span></span><button class="link" id="noteclose">Dismiss</button></div>
   <section class="drives" id="drives" aria-label="Drives"></section>
   <div class="legend" id="legend" role="group" aria-label="Filter by category"></div>
   <div class="cols">
@@ -139,6 +158,12 @@ aside p{margin:0 0 10px;color:var(--ink2)}
     </aside>
   </div>
 </div>
+<dialog id="ask" aria-labelledby="asktitle">
+  <h2 id="asktitle"></h2>
+  <div id="askbody"></div>
+  <label id="askperm"><input type="checkbox" id="permanent"> Delete permanently instead</label>
+  <div class="acts"><button class="btn" id="askno" autofocus>Cancel</button><button class="btn danger" id="askyes"></button></div>
+</dialog>
 <div id="tip" hidden></div>
 <script>
 'use strict';
@@ -176,6 +201,50 @@ async function post(p, body){
   } catch (e) { showError(e.message); return false; }
 }
 function showError(m){ $('error').textContent = m; $('error').hidden = !m; }
+
+const VERB = {clear:'Clear', empty:'Empty', recycle:'Remove', open:'Uninstall'};
+const verb = i => i.action === 'open' && i.cat === 'windows' ? 'Clean up' : VERB[i.action];
+function removeButton(i, where){
+  if (i.state === 'removing') return el('span', {className:'busy'}, 'Removing…');
+  if (!i.action) return el('span');
+  return el('button', {className:'rm', 'data-r':where + i.id, 'aria-label':`${verb(i)} ${i.name}`, on:{click: () => ask(i)}}, verb(i) + (i.action === 'open' ? '…' : ''));
+}
+let asking = null;
+function ask(i){
+  asking = i;
+  $('permanent').checked = false;
+  $('askperm').hidden = i.action !== 'recycle';
+  drawAsk(); $('ask').showModal();
+}
+function drawAsk(){
+  const i = asking, gone = i.action !== 'recycle' || $('permanent').checked;
+  const all = i.contents ? 'everything in ' : '';
+  $('asktitle').textContent = i.action === 'open' ? `${verb(i)} ${i.name}?` : i.action === 'empty' ? 'Empty the Recycle Bin?' : `${verb(i)} ${all}${i.name}?`;
+  const what = {
+    open: `This opens ${i.via}, where you can ${i.cat === 'windows' ? 'clear it' : 'uninstall it'} properly. Nothing is removed until you confirm there.`,
+    empty: `This permanently deletes ${size(i.size)} of files from the bin on ${i.drive.replace(/\\$/, '')}. It can't be undone.`,
+    clear: `This permanently deletes up to ${size(i.size)}. Files that are in use are left alone.`,
+    recycle: gone ? `This permanently deletes ${size(i.size)}. It can't be undone.`
+      : `This moves ${size(i.size)} to the Recycle Bin. You get the space back when you empty the bin. If it's too big for the bin, Windows will ask before deleting it.`,
+  }[i.action];
+  $('askbody').replaceChildren(el('p', {}, what), i.action === 'clear' && i.tip ? el('p', {}, i.tip) : '', i.warn ? el('p', {}, i.warn) : '', el('p', {className:'path'}, i.path));
+  $('askyes').textContent = i.action === 'open' ? `Open ${i.via.replace(/^the /, '')}` : i.action === 'empty' ? 'Empty bin' : i.action === 'clear' ? 'Clear it' : gone ? 'Delete permanently' : 'Move to Recycle Bin';
+  $('askyes').className = 'btn' + (i.action === 'open' ? '' : ' danger');
+}
+function note(m){ $('note').firstElementChild.textContent = m; $('note').hidden = !m; }
+async function doRemove(i, permanent){
+  note(''); showError('');
+  try {
+    const r = await fetch(api('remove'), {method:'POST', body: JSON.stringify({id:i.id, path:i.path, permanent})});
+    if (!r.ok) throw new Error((await r.text()).trim());
+    const o = await r.json();
+    const kept = o.kept ? ` ${o.kept.toLocaleString('en-GB')} file${o.kept === 1 ? ' was' : 's were'} left because ${o.kept === 1 ? 'it was' : 'they were'} in use, recent or protected.` : '';
+    note(o.result === 'opened' ? `Finish removing ${i.name} in ${o.via}, then scan again.` :
+      o.result === 'recycled' ? `Moved ${i.contents ? 'the contents of ' : ''}${i.name} to the Recycle Bin. Empty the bin to get the space back.` :
+      `Freed ${size(o.freed)} from ${i.name}.${kept}`);
+  } catch (e) { showError(e instanceof TypeError ? 'Disk Size has stopped. Start it again.' : e.message); }
+  kidsCache.clear(); if (S) render();
+}
 
 function tipOn(e, text){ const t = $('tip'); t.textContent = text; t.hidden = false;
   const r = t.getBoundingClientRect(), b = e.currentTarget.getBoundingClientRect();
@@ -262,20 +331,21 @@ function kidsList(path){
 
 function renderList(){
   const focus = document.activeElement?.dataset?.r;
-  const rows = S.items.filter(i => i.state === 'done' && (i.size > 0 || i.denied) && (!cat || i.cat === cat) && (!drv || i.drive === drv) &&
+  const rows = S.items.filter(i => (i.state === 'done' || i.state === 'removing') && (i.size > 0 || i.denied) && (!cat || i.cat === cat) && (!drv || i.drive === drv) &&
     (!q || (i.name + ' ' + i.path + ' ' + (i.source || '')).toLowerCase().includes(q))).sort((a,b) => b.size - a.size || a.id - b.id);
   const max = rows[0]?.size || 1, vis = rows.slice(0, shown), rest = rows.slice(shown);
   $('ltitle').textContent = cat ? CAT[cat] + ', biggest first' : 'Biggest first';
   const out = vis.map(i => {
     const open = openId === i.id;
     return el('div', {className:'row' + (open ? ' open' : '')},
-      el('button', {className:'rmain', 'aria-expanded':String(open), 'data-r':'i'+i.id, on:{click: () => { openId = open ? null : i.id; renderList(); }}},
+      el('div', {className:'rhead'}, el('button', {className:'rmain', 'aria-expanded':String(open), 'data-r':'i'+i.id, on:{click: () => { openId = open ? null : i.id; renderList(); }}},
         el('span', {className:'caret'}, '▶'),
         el('span', {style:{minWidth:0}}, el('div', {className:'nm'}, i.name), el('div', {className:'sub'}, subline(i))),
         el('span', {className:'mbar'}, el('i', {style:{width: i.size/max*100 + '%', background:`var(--${i.cat})`}})),
-        el('span', {className:'sz'}, size(i.size))),
+        el('span', {className:'sz'}, size(i.size))), removeButton(i, 'r')),
       open && el('div', {className:'detail'},
         i.tip && el('p', {}, i.tip),
+        !i.action && i.why && el('p', {}, 'Can\'t be removed here. ' + i.why),
         i.denied > 0 && el('p', {}, `${i.denied.toLocaleString('en-GB')} folder${i.denied === 1 ? '' : 's'} in here couldn't be read, so the real size may be larger.` + (S.elevated ? '' : ' Running as administrator may help.')),
         el('p', {className:'path'}, i.path),
         el('button', {className:'btn', 'data-r':'x'+i.id, on:{click: () => post('open', i.path)}}, 'Show in Explorer'),
@@ -285,27 +355,29 @@ function renderList(){
     `Show more (${rest.length.toLocaleString('en-GB')} smaller, ${size(rest.reduce((a,i) => a + i.size, 0))} in total)`));
   if (!out.length) out.push(el('div', {className:'empty'}, S.scanning ? 'Measuring…' : q || cat || drv ? 'Nothing matches that filter.' : 'Nothing found.'));
   $('list').replaceChildren(...out);
-  if (focus) [...document.querySelectorAll('[data-r]')].find(e => e.dataset.r === focus)?.focus({preventScroll:true});
+  if (focus && focus[0] !== 'w') [...document.querySelectorAll('[data-r]')].find(e => e.dataset.r === focus)?.focus({preventScroll:true});
 }
 
 function renderSide(){
-  const wins = S.items.filter(i => i.safe && i.state === 'done' && i.size >= 100*1048576).sort((a,b) => b.size - a.size);
+  const focus = document.activeElement?.dataset?.r;
+  const wins = S.items.filter(i => i.safe && (i.state === 'done' || i.state === 'removing') && i.size >= 100*1048576).sort((a,b) => b.size - a.size);
   $('wins').hidden = !wins.length;
-  $('winsum').textContent = `About ${size(wins.reduce((a,i) => a + i.size, 0))} of caches and leftovers. Disk Size never deletes anything itself.`;
+  $('winsum').textContent = `About ${size(wins.reduce((a,i) => a + i.size, 0))} of caches and leftovers that are normally fine to clear.`;
   $('winlist').replaceChildren(...wins.slice(0, 8).map(i => el('li', {},
     el('div', {className:'top'}, el('button', {className:'link', title:i.path, on:{click: () => post('open', i.path)}}, i.name + (S.drives.length > 1 ? ` (${i.drive.replace(/\\$/, '')})` : '')), el('span', {className:'sz'}, size(i.size))),
-    el('div', {className:'t'}, i.tip))));
-  const idle = S.items.filter(i => i.cat === 'other' && !i.isFile && i.state !== 'done');
+    el('div', {className:'t'}, i.tip), removeButton(i, 'w'))));
+  const idle = S.items.filter(i => i.cat === 'other' && !i.isFile && ['idle','queued','scanning'].includes(i.state));
   $('rest').hidden = !idle.length;
   $('measureall').disabled = !idle.some(i => i.state === 'idle');
   $('restlist').replaceChildren(...idle.map(i => el('li', {className:'top'},
     el('span', {title:i.path}, i.path),
     i.state === 'idle' ? el('button', {className:'link', on:{click: () => post('measure', [i.id])}}, 'Measure') : el('span', {className:'t'}, 'Measuring…'))));
+  if (focus?.[0] === 'w') [...document.querySelectorAll('[data-r]')].find(e => e.dataset.r === focus)?.focus({preventScroll:true});
 }
 
 function render(){
   if (!S) return;
-  const want = S.items.filter(i => i.state !== 'idle'), done = want.filter(i => i.state === 'done').length;
+  const want = S.items.filter(i => i.state !== 'idle' && i.state !== 'gone'), done = want.filter(i => i.state === 'done' || i.state === 'removing').length;
   const now = S.items.filter(i => i.state === 'scanning').at(-1);
   $('status').textContent = S.scanning ? `Measuring ${now ? now.name : '…'} (${done} of ${want.length})` :
     `Measured ${done.toLocaleString('en-GB')} places in ${(S.elapsedMs/1000).toFixed(S.elapsedMs < 10000 ? 1 : 0)} seconds`;
@@ -319,6 +391,11 @@ function render(){
   renderDrives(); renderList(); renderSide();
 }
 
+$('permanent').addEventListener('change', drawAsk);
+$('askno').addEventListener('click', () => $('ask').close());
+$('ask').addEventListener('click', e => { if (e.target === $('ask')) { const b = $('ask').getBoundingClientRect(); if (e.clientX < b.left || e.clientX > b.right || e.clientY < b.top || e.clientY > b.bottom) $('ask').close(); } });
+$('askyes').addEventListener('click', () => { const i = asking, p = $('permanent').checked; $('ask').close(); doRemove(i, p); });
+$('noteclose').addEventListener('click', () => note(''));
 $('q').addEventListener('input', e => { q = e.target.value.trim().toLowerCase(); shown = PAGE; S && renderList(); });
 $('drive').addEventListener('change', e => { drv = e.target.value; shown = PAGE; S && renderList(); });
 $('rescan').addEventListener('click', () => { kidsCache.clear(); openKids.clear(); openId = null; post('rescan'); });

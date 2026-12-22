@@ -2,10 +2,12 @@ package main
 
 import (
 	"errors"
+	"fmt"
 	"io/fs"
 	"os"
 	"os/exec"
 	"path/filepath"
+	"runtime"
 	"strings"
 	"syscall"
 	"time"
@@ -225,7 +227,7 @@ func fatal(err error) {
 func openWindow(url string) (func(), error) {
 	if edge := findEdge(); edge != "" {
 		// A throwaway profile keeps this apart from the user's own browsing.
-		if profile, err := os.MkdirTemp("", "disksize-window-"); err == nil {
+		if profile, err := os.MkdirTemp("", windowProfilePrefix); err == nil {
 			cmd := exec.Command(edge, "--app="+url, "--user-data-dir="+profile, "--window-size=1240,900",
 				"--no-first-run", "--no-default-browser-check", "--disable-sync", "--disable-extensions",
 				"--disable-background-mode", "--disable-features=msEdgeStartupBoost")
@@ -262,4 +264,92 @@ func findEdge() string {
 		}
 	}
 	return ""
+}
+
+var (
+	shell32              = windows.NewLazySystemDLL("shell32.dll")
+	procSHFileOperation  = shell32.NewProc("SHFileOperationW")
+	procSHEmptyBin       = shell32.NewProc("SHEmptyRecycleBinW")
+	errBinAlreadyEmptied = uintptr(0x8000FFFF) // E_UNEXPECTED: there was nothing in it
+)
+
+// shFileOp is SHFILEOPSTRUCTW as laid out on 64-bit Windows.
+type shFileOp struct {
+	hwnd          uintptr
+	fn            uint32
+	from, to      *uint16
+	flags         uint16
+	aborted       int32
+	nameMappings  uintptr
+	progressTitle *uint16
+}
+
+// recycle moves paths to the Recycle Bin. If something can't go there, such as
+// when it's too big, Windows asks before deleting it for good.
+func recycle(paths []string) error {
+	var list []uint16 // NUL-separated, with an extra NUL at the end
+	for _, p := range paths {
+		u, err := windows.UTF16FromString(p)
+		if err != nil {
+			return err
+		}
+		list = append(list, u...)
+	}
+	list = append(list, 0)
+
+	runtime.LockOSThread()
+	defer runtime.UnlockOSThread()
+	if windows.CoInitializeEx(0, windows.COINIT_APARTMENTTHREADED) == nil {
+		defer windows.CoUninitialize()
+	}
+	const deleteFiles = 3
+	const allowUndo, noConfirmation, noErrorUI, wantNukeWarning = 0x40, 0x10, 0x400, 0x4000
+	op := shFileOp{fn: deleteFiles, from: &list[0], flags: allowUndo | noConfirmation | noErrorUI | wantNukeWarning}
+	code, _, _ := procSHFileOperation.Call(uintptr(unsafe.Pointer(&op)))
+	runtime.KeepAlive(list)
+	switch {
+	case op.aborted != 0 || code == uintptr(windows.ERROR_CANCELLED):
+		return errCancelled
+	case code != 0:
+		return fmt.Errorf("Windows couldn't move all of it to the Recycle Bin (code 0x%X). Something in it may be open or need administrator rights.", code)
+	}
+	return nil
+}
+
+func emptyRecycleBin(drive string) error {
+	p, err := windows.UTF16PtrFromString(drive)
+	if err != nil {
+		return err
+	}
+	if drive == "" { // would mean every drive
+		return errOutside
+	}
+	const noConfirmation, noProgressUI, noSound = 1, 2, 4
+	hr, _, _ := procSHEmptyBin.Call(0, uintptr(unsafe.Pointer(p)), noConfirmation|noProgressUI|noSound)
+	if uint32(hr) != 0 && uint32(hr) != uint32(errBinAlreadyEmptied) {
+		return fmt.Errorf("Windows couldn't empty the Recycle Bin (code 0x%X).", uint32(hr))
+	}
+	return nil
+}
+
+func freeSpace(root string) (int64, bool) {
+	p, err := windows.UTF16PtrFromString(root)
+	if err != nil {
+		return 0, false
+	}
+	var avail, total, free uint64
+	if windows.GetDiskFreeSpaceEx(p, &avail, &total, &free) != nil {
+		return 0, false
+	}
+	return int64(free), true
+}
+
+// openURI is only ever given links built in remove.go.
+func openURI(uri string) error {
+	u, err := windows.UTF16PtrFromString(uri)
+	if err != nil {
+		return err
+	}
+	verb, _ := windows.UTF16PtrFromString("open")
+	return windows.ShellExecute(0, verb, u, nil, nil, windows.SW_SHOWNORMAL)
 }

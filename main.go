@@ -1,7 +1,7 @@
 // Disk Size shows where a Windows PC's disk space is going.
 //
-// It is strictly read-only: it lists folders and adds up sizes, and never
-// deletes or changes anything.
+// It only removes things when asked to and after confirmation; see remove.go
+// for what it will and won't touch.
 package main
 
 import (
@@ -12,6 +12,9 @@ import (
 	"os"
 	"time"
 )
+
+// windowProfilePrefix names the temporary folder the window runs from.
+const windowProfilePrefix = "disksize-window-"
 
 var version = "dev" // set at build time
 

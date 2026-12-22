@@ -22,10 +22,11 @@ type item struct {
 	LastPlayed int64  `json:"lastPlayed,omitempty"`
 	Drive      string `json:"drive"`
 	IsFile     bool   `json:"isFile,omitempty"`
-	State      string `json:"state"` // idle, queued, scanning, done
+	State      string `json:"state"` // idle, queued, scanning, done, removing, gone
 	Size       int64  `json:"size"`
 	Files      int64  `json:"files"`
 	Denied     int64  `json:"denied,omitempty"`
+	removal
 }
 
 type snapshot struct {
@@ -40,16 +41,17 @@ type snapshot struct {
 type scanner struct {
 	load func() (*machine, error)
 
-	mu      sync.Mutex
-	cancel  context.CancelFunc
-	ctx     context.Context
-	m       *machine
-	items   []item
-	claimed claims
-	active  int
-	started time.Time
-	elapsed time.Duration
-	rev     int
+	mu       sync.Mutex
+	cancel   context.CancelFunc
+	ctx      context.Context
+	m        *machine
+	items    []item
+	claimed  claims
+	active   int
+	removing bool
+	started  time.Time
+	elapsed  time.Duration
+	rev      int
 }
 
 func (s *scanner) start() error {
@@ -61,6 +63,9 @@ func (s *scanner) start() error {
 
 	s.mu.Lock()
 	defer s.mu.Unlock()
+	if s.removing {
+		return errors.New("Something is still being removed. Scan again when it's finished.")
+	}
 	if s.cancel != nil {
 		s.cancel()
 	}
@@ -70,7 +75,7 @@ func (s *scanner) start() error {
 	var ids []int
 	for i, t := range targets {
 		it := item{ID: i, Name: t.Name, Path: t.Path, Cat: t.Cat, Source: t.Source, Tip: t.Tip, Safe: t.Safe,
-			LastPlayed: t.LastPlayed, Drive: driveOf(m, t.Path), IsFile: t.IsFile, State: "queued"}
+			LastPlayed: t.LastPlayed, Drive: driveOf(m, t.Path), IsFile: t.IsFile, State: "queued", removal: t.Removal}
 		switch {
 		case t.IsFile:
 			it.State, it.Size, it.Files = "done", t.Size, 1
@@ -132,6 +137,13 @@ func (s *scanner) enqueue(ids []int) {
 			}
 		}()
 	}
+}
+
+// busy reports whether files are being removed.
+func (s *scanner) busy() bool {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	return s.removing
 }
 
 // measureOnDemand measures the given idle items.

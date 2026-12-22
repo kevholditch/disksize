@@ -21,9 +21,17 @@ It measures the usual places rather than crawling the whole disk:
 
 Other top-level folders are listed but only measured when you ask. Click any row to see what's inside it.
 
+## Removing things
+
+Rows and quick wins have a button to remove them. It always asks first.
+
+- Folders of yours go to the Recycle Bin, unless you tick **Delete permanently**.
+- Caches and temp files are deleted for good. Anything in use is left alone.
+- Installed games and apps are handed to Steam, Epic or Windows Settings, because deleting the folder leaves a broken install behind.
+- There's no button for anything Windows needs, OneDrive files, virtual machine disks, or a folder that has other listed items inside it. Click the row to see why.
+
 ## Good to know
 
-- It's read-only. It never deletes or changes your files.
 - Nothing leaves your PC. The window is a local page served on 127.0.0.1, behind a key generated for each run.
 - No folder is counted twice. A game inside a folder is taken off that folder's total.
 - Totals can come out a few per cent high, because some installers and Windows itself store one file under several names (hard links), and each name is counted.
